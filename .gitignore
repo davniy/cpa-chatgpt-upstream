@@ -1,0 +1,5 @@
+/dist/
+.env
+*.so
+*.dylib
+*.dll

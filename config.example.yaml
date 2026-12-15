@@ -1,0 +1,6 @@
+plugins:
+  enabled: true
+  dir: plugins
+  configs:
+    chatgpt-upstream:
+      enabled: true

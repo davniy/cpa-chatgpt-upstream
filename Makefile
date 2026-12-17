@@ -1,5 +1,5 @@
 GO ?= go
-VERSION ?= 0.1.0
+VERSION ?= 0.2.3
 GOOS := $(shell $(GO) env GOOS)
 GOARCH := $(shell $(GO) env GOARCH)
 EXT := $(if $(filter darwin,$(GOOS)),dylib,$(if $(filter windows,$(GOOS)),dll,so))
@@ -10,7 +10,7 @@ PLUGIN_DIR ?= plugins
 all: build
 build:
 	mkdir -p $(dir $(ARTIFACT))
-	CGO_ENABLED=1 $(GO) build -trimpath -buildmode=c-shared -ldflags '-X main.version=$(VERSION)' -o $(ARTIFACT) .
+	CGO_ENABLED=1 $(GO) build -trimpath -tags production -buildmode=c-shared -ldflags '-X main.version=$(VERSION)' -o $(ARTIFACT) .
 test:
 	CGO_ENABLED=1 $(GO) test ./...
 install: build

@@ -1,6 +1,8 @@
 plugins:
   enabled: true
-  dir: plugins
+  dir: "/absolute/path/to/plugins"
   configs:
     chatgpt-upstream:
       enabled: true
+      base-url: "http://127.0.0.1:18080/backend-api/codex"
+      api-key-file: "/absolute/path/to/upstream_api_key.txt"

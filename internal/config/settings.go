@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"bytes"
@@ -8,138 +8,88 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 )
 
-type settings struct {
+// Settings holds the resolved runtime configuration for an enabled plugin
+// instance.
+type Settings struct {
 	BaseURL string
 	Key     string
 }
 
-type pluginState struct {
-	sync.RWMutex
-	active    bool
-	cfg       settings
-	configErr string
-}
-
-var state pluginState
-
-func resetState() {
-	state.Lock()
-	state.active = false
-	state.cfg = settings{}
-	state.configErr = ""
-	state.Unlock()
-}
-
-func setInertState() {
-	state.Lock()
-	state.active = false
-	state.cfg = settings{}
-	state.configErr = ""
-	state.Unlock()
-}
-
-func setActiveState(cfg settings) {
-	state.Lock()
-	state.active = true
-	state.cfg = cfg
-	state.configErr = ""
-	state.Unlock()
-}
-
-func setActiveErrorState(message string) {
-	state.Lock()
-	state.active = true
-	state.cfg = settings{}
-	state.configErr = message
-	state.Unlock()
-}
-
-func snapshotState() (bool, settings, string) {
-	state.RLock()
-	defer state.RUnlock()
-	return state.active, state.cfg, state.configErr
-}
-
-func applyInstanceConfig(configYAML []byte) {
+// Load parses an instance configuration YAML document and resolves it into
+// Settings. An empty or disabled configuration returns enabled=false and a nil
+// error. A non-nil error means the instance configuration is invalid.
+func Load(configYAML []byte) (enabled bool, cfg Settings, err error) {
 	if len(bytes.TrimSpace(configYAML)) == 0 {
-		setInertState()
-		return
+		return false, Settings{}, nil
 	}
-	entries, err := parseYAMLMapping(configYAML)
-	if err != nil {
-		setActiveErrorState("invalid instance config: " + err.Error())
-		return
+	entries, errParse := parseYAMLMapping(configYAML)
+	if errParse != nil {
+		return false, Settings{}, fmt.Errorf("invalid instance config: %w", errParse)
 	}
-	enabled := false
 	if entry, ok := entries["enabled"]; ok {
 		if entry.block {
-			setActiveErrorState("invalid instance config: enabled must be a scalar boolean")
-			return
+			return false, Settings{}, errors.New("invalid instance config: enabled must be a scalar boolean")
 		}
 		parsed, errParse := parseYAMLBool(entry.scalar)
 		if errParse != nil {
-			setActiveErrorState("invalid instance config: enabled must be true or false")
-			return
+			return false, Settings{}, errors.New("invalid instance config: enabled must be true or false")
 		}
 		enabled = parsed
 	}
 	if !enabled {
-		setInertState()
-		return
+		return false, Settings{}, nil
 	}
 	cfg, errResolve := resolveSettings(entries)
 	if errResolve != nil {
-		setActiveErrorState(errResolve.Error())
-		return
+		return false, Settings{}, errResolve
 	}
-	setActiveState(cfg)
+	return true, cfg, nil
 }
 
-func resolveSettings(entries map[string]yamlEntry) (settings, error) {
+func resolveSettings(entries map[string]yamlEntry) (Settings, error) {
 	baseRaw := os.Getenv("CHATGPT_UPSTREAM_BASE_URL")
 	if entry, ok := entries["base-url"]; ok {
 		if entry.block {
-			return settings{}, errors.New("base-url must be a scalar URL")
+			return Settings{}, errors.New("base-url must be a scalar URL")
 		}
 		baseRaw = entry.scalar
 	} else if strings.TrimSpace(baseRaw) == "" {
-		return settings{}, errors.New("base URL is not configured; set plugins.configs.chatgpt-upstream.base-url or CHATGPT_UPSTREAM_BASE_URL")
+		return Settings{}, errors.New("base URL is not configured; set plugins.configs.chatgpt-upstream.base-url or CHATGPT_UPSTREAM_BASE_URL")
 	}
 	baseURL, errBase := validateBaseURL(baseRaw)
 	if errBase != nil {
-		return settings{}, errBase
+		return Settings{}, errBase
 	}
 
 	var key string
 	if entry, ok := entries["api-key"]; ok {
 		if entry.block {
-			return settings{}, errors.New("api-key must be a scalar value")
+			return Settings{}, errors.New("api-key must be a scalar value")
 		}
 		key = strings.TrimSpace(entry.scalar)
 	} else if entry, ok := entries["api-key-file"]; ok {
 		if entry.block {
-			return settings{}, errors.New("api-key-file must be a scalar path")
+			return Settings{}, errors.New("api-key-file must be a scalar path")
 		}
 		fileKey, errFile := readAPIKeyFile(entry.scalar)
 		if errFile != nil {
-			return settings{}, errFile
+			return Settings{}, errFile
 		}
 		key = fileKey
 	} else {
 		key = strings.TrimSpace(os.Getenv("POKROV_API_KEY"))
 		if key == "" {
-			return settings{}, errors.New("API key is not configured; set plugins.configs.chatgpt-upstream.api-key, api-key-file or POKROV_API_KEY")
+			return Settings{}, errors.New("API key is not configured; set plugins.configs.chatgpt-upstream.api-key, api-key-file or POKROV_API_KEY")
 		}
 	}
 	if errKey := validateKey(key); errKey != nil {
-		return settings{}, errKey
+		return Settings{}, errKey
 	}
-	return settings{BaseURL: baseURL, Key: key}, nil
+	return Settings{BaseURL: baseURL, Key: key}, nil
 }
 
 func validateBaseURL(raw string) (string, error) {

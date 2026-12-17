@@ -1,4 +1,4 @@
-package main
+package auth
 
 import (
 	"encoding/base64"
@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/davniy/cpa-chatgpt-upstream/internal/config"
 )
 
 type parseRequest struct {
@@ -15,7 +17,8 @@ type parseRequest struct {
 	RawJSON  []byte `json:"RawJSON"`
 }
 
-type authData struct {
+// Data describes a recognized OAuth credential record to the host.
+type Data struct {
 	Provider    string
 	FileName    string
 	Label       string
@@ -24,12 +27,14 @@ type authData struct {
 	Attributes  map[string]string
 }
 
-type parseResult struct {
+// Result is the auth.parse response payload.
+type Result struct {
 	Handled bool
-	Auth    *authData `json:",omitempty"`
+	Auth    *Data `json:",omitempty"`
 }
 
-func handleAuthParse(raw []byte) (any, error) {
+// Handle processes an auth.parse request using the active plugin state.
+func Handle(raw []byte, active bool, cfg config.Settings, configErr string) (any, error) {
 	if len(raw) == 0 {
 		return nil, errors.New("invalid auth.parse request")
 	}
@@ -37,12 +42,11 @@ func handleAuthParse(raw []byte) (any, error) {
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return nil, errors.New("invalid auth.parse request")
 	}
-	active, cfg, configErr := snapshotState()
 	if !active {
-		return parseResult{Handled: false}, nil
+		return Result{Handled: false}, nil
 	}
 	if len(req.RawJSON) == 0 {
-		return parseResult{Handled: false}, nil
+		return Result{Handled: false}, nil
 	}
 	var m map[string]any
 	errUnmarshal := json.Unmarshal(req.RawJSON, &m)
@@ -50,10 +54,10 @@ func handleAuthParse(raw []byte) (any, error) {
 		if strings.EqualFold(strings.TrimSpace(req.Provider), "codex") {
 			return nil, errors.New("invalid codex credential JSON")
 		}
-		return parseResult{Handled: false}, nil
+		return Result{Handled: false}, nil
 	}
 	if !isChatGPTOAuth(req.Provider, m) {
-		return parseResult{Handled: false}, nil
+		return Result{Handled: false}, nil
 	}
 	if configErr != "" {
 		return nil, errors.New("chatgpt-upstream configuration error: " + configErr)
@@ -69,9 +73,9 @@ func handleAuthParse(raw []byte) (any, error) {
 	if label == "" {
 		label = "codex"
 	}
-	return parseResult{
+	return Result{
 		Handled: true,
-		Auth: &authData{
+		Auth: &Data{
 			Provider:    "codex",
 			FileName:    req.FileName,
 			Label:       label,

@@ -1,14 +1,14 @@
-package main
+package plugin
 
 import (
 	"encoding/json"
 	"errors"
+
+	"github.com/davniy/cpa-chatgpt-upstream/internal/auth"
 )
 
-var version = "0.2.3"
-
 const (
-	pluginID         = "chatgpt-upstream"
+	ID               = "chatgpt-upstream"
 	pluginAuthor     = "davniy"
 	pluginRepository = "https://github.com/davniy/cpa-chatgpt-upstream"
 )
@@ -68,11 +68,11 @@ func configFields() []registrationConfigField {
 	}
 }
 
-func newRegistration() registrationResponse {
+func newRegistration(version string) registrationResponse {
 	return registrationResponse{
 		SchemaVersion: 1,
 		Metadata: registrationMetadata{
-			Name:             pluginID,
+			Name:             ID,
 			Version:          version,
 			Author:           pluginAuthor,
 			GitHubRepository: pluginRepository,
@@ -82,7 +82,8 @@ func newRegistration() registrationResponse {
 	}
 }
 
-func dispatch(method string, raw []byte) (any, error) {
+// Dispatch routes a plugin host method call against the package plugin state.
+func Dispatch(version, method string, raw []byte) (any, error) {
 	switch method {
 	case "plugin.register", "plugin.reconfigure":
 		var req lifecycleRequest
@@ -92,7 +93,7 @@ func dispatch(method string, raw []byte) (any, error) {
 			}
 		}
 		applyInstanceConfig(req.ConfigYAML)
-		return newRegistration(), nil
+		return newRegistration(version), nil
 	case "plugin.quiesce":
 		return map[string]any{}, nil
 	case "plugin.shutdown":
@@ -101,10 +102,9 @@ func dispatch(method string, raw []byte) (any, error) {
 	case "auth.identifier":
 		return map[string]string{"identifier": "codex"}, nil
 	case "auth.parse":
-		return handleAuthParse(raw)
+		active, cfg, configErr := snapshotState()
+		return auth.Handle(raw, active, cfg, configErr)
 	default:
 		return nil, errors.New("unknown method: " + method)
 	}
 }
-
-func main() {}

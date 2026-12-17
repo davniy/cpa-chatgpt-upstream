@@ -10,7 +10,7 @@ PLUGIN_DIR ?= plugins
 all: build
 build:
 	mkdir -p $(dir $(ARTIFACT))
-	CGO_ENABLED=1 $(GO) build -trimpath -tags production -buildmode=c-shared -ldflags '-X main.version=$(VERSION)' -o $(ARTIFACT) .
+	CGO_ENABLED=1 $(GO) build -trimpath -tags production -buildmode=c-shared -ldflags '-X main.version=$(VERSION)' -o $(ARTIFACT) ./cmd/chatgpt-upstream
 test:
 	CGO_ENABLED=1 $(GO) test ./...
 install: build

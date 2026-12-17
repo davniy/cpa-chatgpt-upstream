@@ -1,6 +1,6 @@
 # cpa-chatgpt-upstream
 
-Native CLIProxyAPI plugin that routes selected local Codex OAuth credentials to a single configured Codex upstream endpoint. It claims only `auth.parse` for `codex` credentials and adds two runtime auth attributes:
+Native CLIProxyAPI plugin that routes selected local Codex OAuth credentials to a single configured Codex upstream endpoint. It claims only `auth.parse` for `codex` credentials and adds runtime auth attributes:
 
 - `base_url = <configured base-url>` (for example `http://127.0.0.1:18080/backend-api/codex`, without a trailing slash)
 - `header:X-Pokrov-Api-Key = <configured API key>`
@@ -48,13 +48,13 @@ Settings precedence:
    - `CHATGPT_UPSTREAM_BASE_URL`
    - `POKROV_API_KEY`
 
-`api-key` takes precedence over `api-key-file`. Surrounding whitespace around the key is trimmed. Unknown instance config keys are ignored. `enabled: false` or an absent/empty instance config leaves the plugin registered but inert (`Handled=false` for all records). For systemd or containers, provide instance settings in the config file or pass environment variables through the service/container configuration.
+`api-key` takes precedence over `api-key-file`. Surrounding whitespace around the key is trimmed. Unknown instance config keys are ignored; duplicate top-level keys are rejected as invalid. `enabled: false` or an absent/empty instance config leaves the plugin registered but inert (`Handled=false` for all records). For systemd or containers, environment variables may supply the base URL and key values, but the instance config still needs `enabled: true` for the plugin to become active.
 
 ### Base URL validation
 
-- Must be an absolute `https` URL, or `http` only when the host is loopback (`127.0.0.1`, `localhost`, or `::1`).
-- The host must be non-empty.
-- Userinfo, query strings, and fragments are rejected.
+- Must be an absolute `https` URL, or `http` only when the URL host is loopback (`127.0.0.1`, `localhost`, or `::1`).
+- The URL host must be non-empty.
+- Userinfo, query strings, and fragments are rejected; whitespace and control characters are rejected anywhere in the URL.
 - Surrounding whitespace and trailing slashes are removed; the path is preserved. For example, `https://gateway.example/backend-api/codex/` becomes `https://gateway.example/backend-api/codex`.
 
 ### API key validation
@@ -70,6 +70,7 @@ Configuration problems (missing base URL or key, invalid URL/key, unreadable or 
 - ABI v1 with CLIProxyAPI v8.0.77; claims only `auth_provider` for `codex` (`auth.parse` and `auth.identifier`). OAuth login, refresh, request translation, and scheduling remain the host's responsibility.
 - One plugin instance targets one configured `base-url` with one plugin-owned key; it does not forward client-supplied credential headers or select upstreams per request.
 - Both top-level Codex OAuth records and nested-only SIWC records (`use_siwc: true` with `siwc.access_token` and no top-level token) are accepted and rewritten. The credential storage JSON, including nested SIWC metadata, is preserved unchanged. The same `base_url` applies to both modes; the upstream must support the corresponding protocol and token audience.
+- API-key credentials (for example `auth_kind: api_key`, or a non-empty `api_key`/`apiKey`/`OPENAI_API_KEY` field) are out of scope and returned with `Handled=false`.
 - Do not use competing Codex auth-provider plugins; existing per-account headers or a different host version may affect precedence.
 - This plugin is not an egress enforcement mechanism. If it fails to load, is disabled, is inert, or declines a credential as out of scope, native routing can still occur. Check host logs and verify against an approved upstream before relying on routing.
 

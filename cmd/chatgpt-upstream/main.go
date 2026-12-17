@@ -40,13 +40,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"unsafe"
+
+	"github.com/davniy/cpa-chatgpt-upstream/internal/plugin"
 )
+
+var version = "0.2.3"
 
 const abiVersion = 1
 
 // dispatchPluginCall is a package-level seam used by tests to verify panic
 // containment across the C ABI boundary.
 var dispatchPluginCall = dispatch
+
+func dispatch(method string, raw []byte) (any, error) {
+	return plugin.Dispatch(version, method, raw)
+}
 
 type envelope struct {
 	OK     bool           `json:"ok"`
@@ -164,5 +172,7 @@ func pluginShutdown() {
 	defer func() {
 		_ = recover()
 	}()
-	resetState()
+	_, _ = dispatchPluginCall("plugin.shutdown", nil)
 }
+
+func main() {}

@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/davniy/cpa-chatgpt-upstream/internal/plugin"
 )
 
 func TestRegisterMetadataAndCapability(t *testing.T) {
@@ -36,8 +38,8 @@ func TestRegisterMetadataAndCapability(t *testing.T) {
 	if reg.SchemaVersion != 1 {
 		t.Fatalf("schema_version = %d, want 1", reg.SchemaVersion)
 	}
-	if strings.TrimSpace(reg.Metadata.Name) != pluginID {
-		t.Fatalf("Name = %q, want %q", reg.Metadata.Name, pluginID)
+	if strings.TrimSpace(reg.Metadata.Name) != plugin.ID {
+		t.Fatalf("Name = %q, want %q", reg.Metadata.Name, plugin.ID)
 	}
 	if reg.Metadata.Version != "0.2.3" || !regexp.MustCompile(`^[0-9][0-9A-Za-z.+-]*$`).MatchString(reg.Metadata.Version) {
 		t.Fatalf("Version = %q, want 0.2.3 satisfying host validation", reg.Metadata.Version)
